@@ -3,38 +3,33 @@ import { NextFunction, Response } from 'express';
 import { authController } from '../controllers/AuthController';
 import { IRequest } from '../shared/types/base.types';
 import { ResponseStatus, UserRole } from '../shared/constants/global.constants';
-import { NOT_ALLOWED_MODIFY } from '../shared/constants/message.constants';
+import { INVALID_JWT, NOT_ALLOWED_MODIFY } from '../shared/constants/message.constants';
+import { handleError } from '../shared/utils/error';
 
-export const authenticate = async (req: IRequest, res: Response, next: NextFunction) => {
-  try {
-    const { authorization } = req.headers as any;
+export const authenticate = (req: IRequest, res: Response, next: NextFunction) => {
+  const authorization = req.headers.authorization;
 
-    if (authorization) {
-      return authController.verifyJWT(req, res, next);
-    } else {
-      return res.status(401).send({
-        status: ResponseStatus.FAILED,
-        message: NOT_ALLOWED_MODIFY,
-      });
-    }
-  } catch (e) {
-    next(e);
+  if (!authorization) {
+    return handleError(res, 401, INVALID_JWT, ResponseStatus.FAILED);
   }
+
+  return authController.verifyJWT(req, res, next);
 };
 
-export const authorize = async (req: IRequest, res: Response, next: NextFunction) => {
-  try {
-    const { user } = req;
+export const authorize = (...allowedRoles: UserRole[]) => {
+  return (req: IRequest, res: Response, next: NextFunction) => {
+    try {
+      if (!req.user) {
+        return handleError(res, 401, INVALID_JWT, ResponseStatus.FAILED);
+      }
 
-    if (user.role === UserRole.ADMIN) {
-      next();
-    } else {
-      return res.status(403).send({
-        status: ResponseStatus.FAILED,
-        message: NOT_ALLOWED_MODIFY,
-      });
+      if (allowedRoles.length === 0 || allowedRoles.indexOf(req.user.role) !== -1) {
+        return next();
+      }
+
+      return handleError(res, 403, NOT_ALLOWED_MODIFY, ResponseStatus.FAILED);
+    } catch (error) {
+      next(error);
     }
-  } catch (e) {
-    next(e);
-  }
+  };
 };
